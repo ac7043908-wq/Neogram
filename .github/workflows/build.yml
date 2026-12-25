@@ -1,0 +1,88 @@
+name: Neogram APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK parts
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Apply Neogram settings
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_HASH: ${{ secrets.APP_HASH }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          app_id = os.environ.get("APP_ID", "").strip()
+          app_hash = os.environ.get("APP_HASH", "").strip()
+          if not app_id.isdigit() or not re.fullmatch(r"[0-9a-f]{32}", app_hash):
+              raise SystemExit("APP_ID yoki APP_HASH secret yo'q yoki noto'g'ri")
+
+          def edit(path, pattern, repl):
+              p = pathlib.Path(path)
+              text, n = re.subn(pattern, repl, p.read_text(encoding="utf-8"))
+              if n == 0:
+                  raise SystemExit(f"{path}: topilmadi: {pattern}")
+              p.write_text(text, encoding="utf-8")
+
+          bv = "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
+          edit(bv, r"int APP_ID = \d+;", f"int APP_ID = {app_id};")
+          edit(bv, r'String APP_HASH = "[^"]*";', f'String APP_HASH = "{app_hash}";')
+          edit(bv, r"SUPPORTS_PASSKEYS = true", "SUPPORTS_PASSKEYS = false")
+          edit(bv, r"SUPPORTS_FPNV = true", "SUPPORTS_FPNV = false")
+
+          edit("gradle.properties", r"APP_PACKAGE=.*", "APP_PACKAGE=uz.neogram.app")
+          edit("TMessagesProj_App/google-services.json", r"org\.telegram\.messenger", "uz.neogram.app")
+
+          strings = "TMessagesProj/src/main/res/values/strings.xml"
+          edit(strings, r'(<string name="AppName">)[^<]*<', r"\1Neogram<")
+          edit(strings, r'(<string name="AppNameBeta">)[^<]*<', r"\1Neogram<")
+
+          icon = pathlib.Path("TMessagesProj/src/main/res/drawable/neogram_icon.xml")
+          icon.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#5B35D5" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M34,78V30h10l20,30V30h10v48h-10l-20,-30v30z"/>
+          </vector>
+          ''', encoding="utf-8")
+          for m in ["TMessagesProj/src/main/AndroidManifest.xml",
+                    "TMessagesProj/config/debug/AndroidManifest_SDK23.xml"]:
+              edit(m, r"@mipmap/ic_launcher(_round)?\b", "@drawable/neogram_icon")
+
+          with open("TMessagesProj/build.gradle", "a") as f:
+              f.write("\nandroid { defaultConfig { ndk { abiFilters 'arm64-v8a' } } }\n")
+          edit("TMessagesProj_App/build.gradle",
+               r'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"',
+               'abiFilters "arm64-v8a"')
+          PY
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Neogram-apk
+          path: TMessagesProj_App/build/outputs/apk/afat/debug/*.apk
