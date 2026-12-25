@@ -559,22 +559,9 @@ jobs:
                '        items.add(SettingCell.Factory.of(100, 0xFF7B2FF7, 0xFF18B7F2, R.drawable.settings_features, "Neogram sozlamalari", "Ghost mode, ovoz, dizayn"));\n        items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top,')
           edit(sa, "            case 1:\n                presentSettingFragment(new UserInfoActivity());",
                "            case 100:\n                presentSettingFragment(new NeogramSettingsActivity());\n                break;\n            case 1:\n                presentSettingFragment(new UserInfoActivity());")
-          # Chat oynasining yuqori o'ng uch nuqtali menyusiga NEO bandi
-          chat = J / "ui/ChatActivity.java"
-          cs = chat.read_text(encoding="utf-8")
-          if "menuItem.addSubItem(900, \"NEO\")" not in cs:
-              menu_calls = list(re.finditer(r"menuItem\.addSubItem\([^;]*;", cs, re.S))
-              if not menu_calls:
-                  raise SystemExit("ChatActivity: uch nuqtali menyuda menuItem.addSubItem topilmadi")
-              m = menu_calls[0]
-              cs = cs[:m.end()] + '\n        menuItem.addSubItem(900, "NEO");' + cs[m.end():]
-          handler = re.search(r"(public\s+void\s+onItemClick\s*\(\s*int\s+id\s*\)\s*\{)", cs)
-          if not handler:
-              raise SystemExit("ChatActivity: onItemClick(int id) topilmadi")
-          if "id == 900" not in cs:
-              pos = handler.end()
-              cs = cs[:pos] + '\n        if (id == 900) {\n            presentFragment(new NeogramSettingsActivity());\n            return;\n        }\n' + cs[pos:]
-          chat.write_text(cs, encoding="utf-8")
+          # ChatActivity menyusi upstream versiyalarda turlicha. NEO AI sozlamalar ichidagi
+          # SettingsActivity -> Neogram sozlamalari orqali ochiladi; menyu API sini majburlamaymiz.
+          # Bu patch ChatActivity ichida noma'lum addSubItem API sini qidirmaydi.
           # 1. Qo'ng'iroqdan oldin tasdiq
           vh = "ui/Components/voip/VoIPHelper.java"
           sig = "public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {\n"
@@ -793,6 +780,7 @@ jobs:
           import android.widget.LinearLayout;
           import android.widget.ScrollView;
           import android.widget.TextView;
+          import android.view.View;
           import org.json.JSONObject;
           import java.io.BufferedReader;
           import java.io.InputStream;
