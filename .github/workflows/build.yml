@@ -77,6 +77,84 @@ jobs:
                'abiFilters "arm64-v8a"')
           PY
 
+      - name: Neogram design
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, colorsys
+
+          ROOT = pathlib.Path("TMessagesProj/src/main")
+          FILES = {'drawable/neogram_icon.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:pathData="M26,0H82A26,26 0,0 1,108 26V82A26,26 0,0 1,82 108H26A26,26 0,0 1,0 82V26A26,26 0,0 1,26 0z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="10" android:startY="10" android:endX="98" android:endY="98" android:startColor="#7B2FF7" android:endColor="#18B7F2"/></aapt:attr></path><path android:pathData="M38,74V36L70,72V50" android:strokeColor="#FFFFFF" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/><path android:fillColor="#7DF9FF" android:pathData="M70,27a7,7 0,1 0,0.1 0z"/></vector>\n', 'drawable/neogram_bg.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:pathData="M0,0H108V108H0z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="10" android:startY="10" android:endX="98" android:endY="98" android:startColor="#7B2FF7" android:endColor="#18B7F2"/></aapt:attr></path></vector>\n', 'drawable/neogram_fg.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><group android:scaleX="0.82" android:scaleY="0.82" android:pivotX="54" android:pivotY="54"><path android:pathData="M38,74V36L70,72V50" android:strokeColor="#FFFFFF" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/><path android:fillColor="#7DF9FF" android:pathData="M70,27a7,7 0,1 0,0.1 0z"/></group></vector>\n', 'drawable-anydpi-v26/neogram_icon.xml': '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/neogram_bg"/><foreground android:drawable="@drawable/neogram_fg"/></adaptive-icon>\n', 'drawable/tg_splash_320.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="54" android:pivotY="54"><path android:pathData="M54,4a50,50 0,1 0,0.1 0z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="10" android:startY="10" android:endX="98" android:endY="98" android:startColor="#7B2FF7" android:endColor="#18B7F2"/></aapt:attr></path><path android:pathData="M38,74V36L70,72V50" android:strokeColor="#FFFFFF" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/><path android:fillColor="#7DF9FF" android:pathData="M70,27a7,7 0,1 0,0.1 0z"/></group></vector>\n', 'drawable/telegram_logo.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="83dp" android:height="19dp" android:viewportWidth="249" android:viewportHeight="57"><path android:fillColor="#FFFFFFFF" android:pathData="M36.9 40.9H28.2L13.8 19V40.9H5.1V5.4H13.8L28.2 27.4V5.4H36.9ZM69.5 28.9H50Q50.2 31.5 51.7 32.9Q53.2 34.3 55.3 34.3Q58.6 34.3 59.8 31.5H69Q68.3 34.3 66.5 36.5Q64.6 38.8 61.9 40Q59.1 41.3 55.6 41.3Q51.5 41.3 48.3 39.5Q45 37.7 43.2 34.5Q41.4 31.2 41.4 26.8Q41.4 22.4 43.2 19.1Q45 15.8 48.2 14.1Q51.5 12.3 55.6 12.3Q59.7 12.3 62.9 14Q66.1 15.7 67.9 18.9Q69.7 22.1 69.7 26.3Q69.7 27.5 69.5 28.9ZM60.9 24.1Q60.9 21.8 59.3 20.5Q57.8 19.2 55.5 19.2Q53.4 19.2 51.9 20.5Q50.4 21.7 50 24.1ZM72.5 26.8Q72.5 22.4 74.4 19.1Q76.4 15.8 79.7 14.1Q83 12.3 87.2 12.3Q91.3 12.3 94.6 14.1Q98 15.8 99.9 19.1Q101.8 22.4 101.8 26.8Q101.8 31.1 99.9 34.4Q97.9 37.7 94.6 39.5Q91.2 41.3 87.1 41.3Q82.9 41.3 79.6 39.5Q76.3 37.7 74.4 34.5Q72.5 31.2 72.5 26.8ZM93 26.8Q93 23.4 91.3 21.6Q89.6 19.8 87.2 19.8Q84.6 19.8 83 21.6Q81.3 23.3 81.3 26.8Q81.3 30.2 83 32Q84.6 33.8 87.1 33.8Q89.5 33.8 91.3 32Q93 30.2 93 26.8ZM125.8 16.7V12.7H134.5V40.8Q134.5 44.7 132.9 47.9Q131.4 51 128.2 52.9Q125.1 54.8 120.4 54.8Q114.1 54.8 110.2 51.8Q106.3 48.9 105.8 43.8H114.3Q114.7 45.4 116.2 46.4Q117.7 47.3 120 47.3Q122.6 47.3 124.2 45.8Q125.8 44.2 125.8 40.8V36.8Q124.6 38.8 122.3 40Q120.1 41.3 117.1 41.3Q113.6 41.3 110.8 39.5Q108 37.7 106.3 34.4Q104.7 31.1 104.7 26.7Q104.7 22.4 106.3 19.1Q108 15.8 110.8 14.1Q113.6 12.3 117.1 12.3Q120.1 12.3 122.4 13.5Q124.6 14.7 125.8 16.7ZM119.7 19.8Q117.1 19.8 115.3 21.7Q113.5 23.5 113.5 26.7Q113.5 30 115.3 31.9Q117.1 33.8 119.7 33.8Q122.2 33.8 124 31.9Q125.8 30 125.8 26.8Q125.8 23.5 124 21.7Q122.2 19.8 119.7 19.8ZM158.2 12.4V21.5H155.8Q152.6 21.5 151 22.9Q149.4 24.3 149.4 27.8V40.9H140.7V12.7H149.4V17.4Q150.9 15.1 153.1 13.7Q155.4 12.4 158.2 12.4ZM173 12.3Q176 12.3 178.3 13.5Q180.5 14.7 181.7 16.7V12.7H190.4V40.9H181.7V36.9Q180.5 38.9 178.2 40.1Q176 41.3 173 41.3Q169.6 41.3 166.7 39.5Q163.9 37.7 162.3 34.4Q160.6 31.1 160.6 26.7Q160.6 22.4 162.3 19.1Q163.9 15.8 166.7 14.1Q169.6 12.3 173 12.3ZM175.6 19.8Q173 19.8 171.2 21.7Q169.4 23.5 169.4 26.7Q169.4 30 171.2 31.9Q173 33.8 175.6 33.8Q178.1 33.8 179.9 31.9Q181.7 30 181.7 26.8Q181.7 23.5 179.9 21.7Q178.1 19.8 175.6 19.8ZM244.1 24.4V40.9H235.5V25.6Q235.5 22.8 234 21.4Q232.6 19.9 230.1 19.9Q227.6 19.9 226.1 21.4Q224.7 22.8 224.7 25.6V40.9H216.1V25.6Q216.1 22.8 214.6 21.4Q213.2 19.9 210.7 19.9Q208.2 19.9 206.7 21.4Q205.3 22.8 205.3 25.6V40.9H196.6V12.7H205.3V16.2Q206.6 14.5 208.7 13.4Q210.8 12.4 213.5 12.4Q216.7 12.4 219.2 13.7Q221.7 15.1 223.1 17.6Q224.6 15.3 227.1 13.9Q229.6 12.4 232.6 12.4Q237.9 12.4 241 15.6Q244.1 18.8 244.1 24.4Z"/></vector>\n', 'drawable/telegram_logo_2.xml': '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="90dp" android:height="20.4dp" android:viewportWidth="269" android:viewportHeight="61"><path android:fillColor="#FFFFFFFF" android:pathData="M39.7 43.9H30.4L14.7 20.2V43.9H5.4V5.5H14.7L30.4 29.3V5.5H39.7ZM75.1 30.9H53.9Q54.1 33.7 55.7 35.2Q57.3 36.7 59.7 36.7Q63.2 36.7 64.6 33.8H74.5Q73.7 36.8 71.7 39.2Q69.8 41.6 66.7 43Q63.7 44.3 60 44.3Q55.5 44.3 52 42.4Q48.6 40.5 46.6 36.9Q44.6 33.4 44.6 28.6Q44.6 23.9 46.6 20.3Q48.5 16.8 52 14.9Q55.5 13 60 13Q64.5 13 67.9 14.8Q71.3 16.7 73.3 20.1Q75.2 23.6 75.2 28.2Q75.2 29.5 75.1 30.9ZM65.7 25.7Q65.7 23.3 64 21.9Q62.4 20.4 59.9 20.4Q57.6 20.4 56 21.8Q54.3 23.2 54 25.7ZM78.3 28.6Q78.3 23.9 80.4 20.4Q82.4 16.8 86 14.9Q89.6 13 94.1 13Q98.6 13 102.2 14.9Q105.8 16.8 107.9 20.4Q110 23.9 110 28.6Q110 33.3 107.9 36.9Q105.8 40.5 102.1 42.4Q98.5 44.3 94 44.3Q89.5 44.3 86 42.4Q82.4 40.5 80.3 36.9Q78.3 33.4 78.3 28.6ZM100.5 28.6Q100.5 25 98.6 23Q96.8 21 94.1 21Q91.4 21 89.6 23Q87.8 24.9 87.8 28.6Q87.8 32.3 89.6 34.3Q91.3 36.2 94 36.2Q96.7 36.2 98.6 34.3Q100.5 32.3 100.5 28.6ZM135.9 17.7V13.4H145.3V43.8Q145.3 48 143.6 51.5Q141.9 54.9 138.5 56.9Q135.1 58.9 130 58.9Q123.2 58.9 119 55.7Q114.8 52.5 114.2 47.1H123.5Q123.9 48.8 125.5 49.8Q127.2 50.8 129.6 50.8Q132.5 50.8 134.2 49.2Q135.9 47.5 135.9 43.8V39.5Q134.6 41.6 132.2 43Q129.7 44.3 126.5 44.3Q122.8 44.3 119.7 42.4Q116.6 40.4 114.9 36.9Q113.1 33.3 113.1 28.6Q113.1 23.9 114.9 20.3Q116.6 16.8 119.7 14.9Q122.8 13 126.5 13Q129.7 13 132.2 14.3Q134.6 15.6 135.9 17.7ZM129.3 21.1Q126.5 21.1 124.5 23.1Q122.6 25.1 122.6 28.6Q122.6 32.1 124.5 34.1Q126.5 36.2 129.3 36.2Q132 36.2 134 34.2Q135.9 32.1 135.9 28.6Q135.9 25.1 134 23.1Q132 21.1 129.3 21.1ZM170.9 13.1V23H168.4Q164.9 23 163.1 24.5Q161.4 26 161.4 29.7V43.9H152V13.4H161.4V18.5Q163 16 165.5 14.5Q167.9 13.1 170.9 13.1ZM187 13Q190.2 13 192.7 14.3Q195.1 15.6 196.4 17.7V13.4H205.7V43.9H196.4V39.6Q195 41.7 192.6 43Q190.2 44.3 187 44.3Q183.2 44.3 180.2 42.4Q177.1 40.4 175.3 36.9Q173.6 33.3 173.6 28.6Q173.6 23.9 175.3 20.3Q177.1 16.8 180.2 14.9Q183.2 13 187 13ZM189.7 21.1Q187 21.1 185 23.1Q183.1 25.1 183.1 28.6Q183.1 32.1 185 34.1Q187 36.2 189.7 36.2Q192.5 36.2 194.5 34.2Q196.4 32.1 196.4 28.6Q196.4 25.1 194.5 23.1Q192.5 21.1 189.7 21.1ZM263.8 26.1V43.9H254.5V27.3Q254.5 24.4 253 22.8Q251.4 21.2 248.7 21.2Q246 21.2 244.4 22.8Q242.8 24.4 242.8 27.3V43.9H233.6V27.3Q233.6 24.4 232 22.8Q230.4 21.2 227.7 21.2Q225 21.2 223.4 22.8Q221.9 24.4 221.9 27.3V43.9H212.5V13.4H221.9V17.2Q223.3 15.3 225.6 14.2Q227.9 13.1 230.8 13.1Q234.2 13.1 236.9 14.5Q239.6 16 241.2 18.8Q242.7 16.2 245.5 14.7Q248.2 13.1 251.4 13.1Q257.1 13.1 260.5 16.5Q263.8 20 263.8 26.1Z"/></vector>\n'}
+
+          for name, text in FILES.items():
+              p = ROOT / "res" / name
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_text(text, encoding="utf-8")
+
+          def edit(path, old, new):
+              p = ROOT / path
+              s = p.read_text(encoding="utf-8")
+              if old not in s:
+                  raise SystemExit(f"{path}: topilmadi: {old}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+
+          # Kirish ekrani: aylanadigan samolyot o'rniga Neogram logosi
+          intro = "java/org/telegram/ui/IntroActivity.java"
+          anchor = "frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));"
+          edit(intro, anchor, anchor + """
+                  textureView.setAlpha(0f);
+                  android.widget.ImageView neoLogo = new android.widget.ImageView(context);
+                  neoLogo.setImageResource(R.drawable.neogram_icon);
+                  neoLogo.setScaleX(0.6f);
+                  neoLogo.setScaleY(0.6f);
+                  neoLogo.setAlpha(0f);
+                  neoLogo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(700)
+                          .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+                  frameLayout2.addView(neoLogo, LayoutHelper.createFrame(132, 132, Gravity.CENTER));""")
+
+          strings = ROOT / "res/values/strings.xml"
+          s = strings.read_text(encoding="utf-8")
+          s = re.sub(r'(<string name="Page\d(?:Title|Message)">)(.*?)(</string>)',
+                     lambda m: m[1] + m[2].replace("Telegram", "Neogram") + m[3], s)
+          strings.write_text(s, encoding="utf-8")
+          # Boshqa tillarda ham nom Neogram bo'lib chiqsin
+          s = (ROOT / intro).read_text(encoding="utf-8")
+          s = re.sub(r"LocaleController\.getString\(R\.string\.(Page\dMessage)\)",
+                     r'LocaleController.getString(R.string.\1).replace("Telegram", "Neogram")', s)
+          (ROOT / intro).write_text(s, encoding="utf-8")
+
+          # Ko'k ranglarni binafsha rangga o'tkazish
+          def shift(argb):
+              a, r, g, b = (argb >> 24) & 255, (argb >> 16) & 255, (argb >> 8) & 255, argb & 255
+              h, l, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+              if not (185 <= h * 360 <= 230 and sat > 0.3):
+                  return argb
+              r, g, b = (round(c * 255) for c in colorsys.hls_to_rgb((h * 360 + 52) / 360, l, sat))
+              return (a << 24) | (r << 16) | (g << 8) | b
+
+          java_dir = ROOT / "java/org/telegram/ui/ActionBar"
+          for name in ("ThemeColors.java", "Theme.java"):
+              p = java_dir / name
+              s = p.read_text(encoding="utf-8")
+              s = re.sub(r"\b0x([0-9a-fA-F]{8})\b", lambda m: "0x%08x" % shift(int(m[1], 16)), s)
+              p.write_text(s, encoding="utf-8")
+
+          def attheme_line(m):
+              value = m[2]
+              n = int(value[1:], 16) if value.startswith("#") else int(value) & 0xffffffff
+              if value.startswith("#") and len(value) == 7:
+                  n |= 0xff000000
+              new = shift(n)
+              if new == n:
+                  return m[0]
+              return "%s=%d" % (m[1], new - (1 << 32) if new >= 1 << 31 else new)
+
+          for p in (ROOT / "assets").glob("*.attheme"):
+              s = p.read_text(encoding="utf-8", errors="surrogateescape")
+              s = re.sub(r"(?m)^(\w+)=(#[0-9a-fA-F]{6,8}|-?\d+)$", attheme_line, s)
+              p.write_text(s, encoding="utf-8", errors="surrogateescape")
+          print("Neogram dizayni qo'llandi")
+          PY
+
       - name: Build APK
         run: |
           chmod +x gradlew
