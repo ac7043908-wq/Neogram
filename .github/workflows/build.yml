@@ -155,6 +155,440 @@ jobs:
           print("Neogram dizayni qo'llandi")
           PY
 
+      - name: Neogram features
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+
+          ROOT = pathlib.Path("TMessagesProj/src/main")
+          J = ROOT / "java/org/telegram"
+
+          def edit(path, old, new, count=1):
+              p = J / path
+              s = p.read_text(encoding="utf-8")
+              found = s.count(old)
+              if found != count:
+                  raise SystemExit(f"{path}: {found} ta topildi ({count} kerak): {old}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+
+          def add(path, text):
+              (J / path).write_text(text, encoding="utf-8")
+
+          add("messenger/NeoConfig.java", r'''package org.telegram.messenger;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          public final class NeoConfig {
+
+              private static SharedPreferences prefs() {
+                  return ApplicationLoader.applicationContext.getSharedPreferences("neogram", Context.MODE_PRIVATE);
+              }
+
+              public static boolean hideRead() { return prefs().getBoolean("hide_read", false); }
+              public static boolean hideTyping() { return prefs().getBoolean("hide_typing", false); }
+              public static boolean hideOnline() { return prefs().getBoolean("hide_online", false); }
+              public static boolean hideStories() { return prefs().getBoolean("hide_stories", false); }
+              public static boolean confirmCall() { return prefs().getBoolean("confirm_call", false); }
+              public static boolean confirmSticker() { return prefs().getBoolean("confirm_sticker", false); }
+              public static boolean showSeconds() { return prefs().getBoolean("show_seconds", false); }
+              public static boolean hideStoriesBar() { return prefs().getBoolean("hide_stories_bar", false); }
+              public static boolean hidePhone() { return prefs().getBoolean("hide_phone", false); }
+              public static boolean squareAvatars() { return prefs().getBoolean("square_avatars", true); }
+              public static int voiceEffect() { return prefs().getInt("voice_effect", 0); }
+
+              public static void set(String key, boolean value) {
+                  prefs().edit().putBoolean(key, value).apply();
+              }
+
+              public static void setVoiceEffect(int value) {
+                  prefs().edit().putInt("voice_effect", value).apply();
+              }
+
+              public static boolean isHidden(int account) {
+                  long id = UserConfig.getInstance(account).getClientUserId();
+                  return prefs().getBoolean("hidden_" + id, false);
+              }
+
+              public static void toggleHidden(int account) {
+                  long id = UserConfig.getInstance(account).getClientUserId();
+                  set("hidden_" + id, !isHidden(account));
+              }
+
+              public static int avatarRadius(int round) {
+                  return squareAvatars() ? Math.round(round * 0.62f) : round;
+              }
+          }
+          ''')
+
+          add("messenger/NeoVoice.java", r'''package org.telegram.messenger;
+
+          import java.nio.ByteBuffer;
+
+          /** Changes recorded PCM16 mono audio in place; the length stays the same. */
+          public final class NeoVoice {
+
+              private static final int SIZE = 8192;
+              private static final float[] ring = new float[SIZE];
+              private static int write;
+              private static double phase;
+              private static double robotPhase;
+              private static long lastCall;
+
+              public static synchronized void process(ByteBuffer buf, int len, int sampleRate) {
+                  int effect = NeoConfig.voiceEffect();
+                  if (effect == 0 || buf == null || sampleRate <= 0) {
+                      return;
+                  }
+                  long now = System.currentTimeMillis();
+                  if (now - lastCall > 500) {
+                      java.util.Arrays.fill(ring, 0f);
+                      write = 0;
+                      phase = 0;
+                      robotPhase = 0;
+                  }
+                  lastCall = now;
+
+                  double ratio = effect == 1 ? 0.76 : effect == 2 ? 1.35 : effect == 3 ? 1.65 : 1.0;
+                  double window = sampleRate * 0.03;
+                  int echo = Math.min(SIZE - 1, (int) (sampleRate * 0.12));
+
+                  for (int i = 0; i + 1 < len; i += 2) {
+                      float in = buf.getShort(i);
+                      float out = in;
+                      if (effect <= 3) {
+                          ring[write] = in;
+                          phase += (1.0 - ratio) / window;
+                          phase -= Math.floor(phase);
+                          double second = (phase + 0.5) % 1.0;
+                          double g1 = Math.sin(Math.PI * phase);
+                          double g2 = Math.sin(Math.PI * second);
+                          out = (float) (read(phase * window) * g1 * g1 + read(second * window) * g2 * g2);
+                      } else if (effect == 4) {
+                          robotPhase += 2 * Math.PI * 55.0 / sampleRate;
+                          if (robotPhase > 2 * Math.PI) robotPhase -= 2 * Math.PI;
+                          out = (float) (in * Math.sin(robotPhase) * 1.4);
+                      } else {
+                          out = in * 0.8f + ring[(write - echo + SIZE) % SIZE] * 0.45f;
+                          ring[write] = out;
+                      }
+                      write = (write + 1) % SIZE;
+                      buf.putShort(i, (short) Math.max(-32768f, Math.min(32767f, out)));
+                  }
+              }
+
+              private static float read(double delay) {
+                  double pos = write - delay - 1;
+                  while (pos < 0) pos += SIZE;
+                  int a = (int) pos;
+                  float frac = (float) (pos - a);
+                  return ring[a % SIZE] * (1 - frac) + ring[(a + 1) % SIZE] * frac;
+              }
+          }
+          ''')
+
+          add("ui/NeogramSettingsActivity.java", r'''package org.telegram.ui;
+
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Context;
+          import android.net.Uri;
+          import android.view.View;
+          import android.widget.Toast;
+
+          import org.telegram.messenger.AndroidUtilities;
+          import org.telegram.messenger.ApplicationLoader;
+          import org.telegram.messenger.NeoConfig;
+          import org.telegram.messenger.SharedConfig;
+          import org.telegram.messenger.UserConfig;
+          import org.telegram.messenger.UserObject;
+          import org.telegram.utils.proxy.ProxySettings;
+          import org.telegram.ui.Components.UItem;
+          import org.telegram.ui.Components.UniversalAdapter;
+          import org.telegram.ui.Components.UniversalFragment;
+
+          import java.util.ArrayList;
+
+          public class NeogramSettingsActivity extends UniversalFragment {
+
+              private static final String[] VOICES = {"O'chiq", "Yo'g'on ovoz", "Ingichka ovoz", "Bola ovozi", "Robot", "Aks-sado"};
+
+              @Override
+              protected CharSequence getTitle() {
+                  return "Neogram sozlamalari";
+              }
+
+              @Override
+              protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+                  items.add(UItem.asHeader("Ghost mode"));
+                  items.add(UItem.asCheck(1, "Hammasini yoqish").setChecked(NeoConfig.hideRead() && NeoConfig.hideTyping() && NeoConfig.hideOnline() && NeoConfig.hideStories()));
+                  items.add(UItem.asCheck(2, "O'qildi belgisini yubormaslik").setChecked(NeoConfig.hideRead()));
+                  items.add(UItem.asCheck(3, "Yozyapti holatini yashirish").setChecked(NeoConfig.hideTyping()));
+                  items.add(UItem.asCheck(4, "Onlayn holatini yashirish").setChecked(NeoConfig.hideOnline()));
+                  items.add(UItem.asCheck(5, "Hikoyani yashirin ko'rish").setChecked(NeoConfig.hideStories()));
+                  items.add(UItem.asShadow("Xabar yuborsangiz, baribir onlayn ko'rinishingiz mumkin. Telegram qoidalari ghost mode'ni taqiqlaydi: akkaunt cheklanishi xavfi bor."));
+
+                  items.add(UItem.asHeader("Ovozli xabar ovozi"));
+                  for (int i = 0; i < VOICES.length; i++) {
+                      items.add(UItem.asRadio(10 + i, VOICES[i]).setChecked(NeoConfig.voiceEffect() == i));
+                  }
+                  items.add(UItem.asShadow(null));
+
+                  items.add(UItem.asHeader("Qo'shimcha"));
+                  items.add(UItem.asCheck(30, "Qo'ng'iroqdan oldin so'rash").setChecked(NeoConfig.confirmCall()));
+                  items.add(UItem.asCheck(31, "Stiker va GIF yuborishdan oldin so'rash").setChecked(NeoConfig.confirmSticker()));
+                  items.add(UItem.asCheck(32, "Xabar vaqtida soniyalarni ko'rsatish").setChecked(NeoConfig.showSeconds()));
+                  items.add(UItem.asCheck(33, "Chatlar tepasidagi hikoyalarni yashirish").setChecked(NeoConfig.hideStoriesBar()));
+                  items.add(UItem.asCheck(34, "Sozlamalarda telefon raqamini yashirish").setChecked(NeoConfig.hidePhone()));
+                  items.add(UItem.asShadow("Soniyalar va hikoyalar sozlamasi ilova qayta ochilgach to'liq qo'llanadi."));
+
+                  items.add(UItem.asHeader("Akkauntlarni ro'yxatdan yashirish"));
+                  for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                      if (a != currentAccount && UserConfig.getInstance(a).isClientActivated()) {
+                          items.add(UItem.asCheck(100 + a, UserObject.getUserName(UserConfig.getInstance(a).getCurrentUser())).setChecked(NeoConfig.isHidden(a)));
+                      }
+                  }
+                  items.add(UItem.asShadow("Yashirilgan akkauntdan bildirishnoma kelaveradi. Uni shu yerdan qaytarasiz. Bu parol himoyasi emas."));
+
+                  items.add(UItem.asHeader("Proxy"));
+                  items.add(UItem.asButton(40, "Proxylarni nusxalash (eksport)"));
+                  items.add(UItem.asButton(41, "Buferdan proxy qo'shish (import)"));
+                  items.add(UItem.asShadow("Ping bo'yicha saralangan ro'yxat: Sozlamalar → Ma'lumotlar va xotira → Proxy."));
+
+                  items.add(UItem.asHeader("Dizayn"));
+                  items.add(UItem.asCheck(20, "Yumaloq-kvadrat avatarlar").setChecked(NeoConfig.squareAvatars()));
+                  items.add(UItem.asShadow("Avatar shakli ilovani qayta ochgandan keyin to'liq o'zgaradi."));
+              }
+
+              @Override
+              protected void onClick(UItem item, View view, int position, float x, float y) {
+                  if (item.id == 1) {
+                      boolean on = !(NeoConfig.hideRead() && NeoConfig.hideTyping() && NeoConfig.hideOnline() && NeoConfig.hideStories());
+                      NeoConfig.set("hide_read", on);
+                      NeoConfig.set("hide_typing", on);
+                      NeoConfig.set("hide_online", on);
+                      NeoConfig.set("hide_stories", on);
+                  } else if (item.id == 2) {
+                      NeoConfig.set("hide_read", !NeoConfig.hideRead());
+                  } else if (item.id == 3) {
+                      NeoConfig.set("hide_typing", !NeoConfig.hideTyping());
+                  } else if (item.id == 4) {
+                      NeoConfig.set("hide_online", !NeoConfig.hideOnline());
+                  } else if (item.id == 5) {
+                      NeoConfig.set("hide_stories", !NeoConfig.hideStories());
+                  } else if (item.id >= 10 && item.id < 10 + VOICES.length) {
+                      NeoConfig.setVoiceEffect(item.id - 10);
+                  } else if (item.id == 20) {
+                      NeoConfig.set("square_avatars", !NeoConfig.squareAvatars());
+                  }
+                  if (item.id == 30) {
+                      NeoConfig.set("confirm_call", !NeoConfig.confirmCall());
+                  }
+                  if (item.id == 31) {
+                      NeoConfig.set("confirm_sticker", !NeoConfig.confirmSticker());
+                  }
+                  if (item.id == 32) {
+                      NeoConfig.set("show_seconds", !NeoConfig.showSeconds());
+                  }
+                  if (item.id == 33) {
+                      NeoConfig.set("hide_stories_bar", !NeoConfig.hideStoriesBar());
+                  }
+                  if (item.id == 34) {
+                      NeoConfig.set("hide_phone", !NeoConfig.hidePhone());
+                  }
+                  if (item.id >= 100 && item.id < 100 + UserConfig.MAX_ACCOUNT_COUNT) {
+                      NeoConfig.toggleHidden(item.id - 100);
+                  }
+                  if (item.id == 40) {
+                      exportProxies();
+                  } else if (item.id == 41) {
+                      importProxies();
+                  }
+                  listView.adapter.update(true);
+              }
+
+              private void exportProxies() {
+                  SharedConfig.loadProxyList();
+                  StringBuilder links = new StringBuilder();
+                  for (SharedConfig.ProxyInfo info : SharedConfig.proxyList) {
+                      links.append(info.settings.getLink()).append('\n');
+                  }
+                  if (links.length() > 0) {
+                      AndroidUtilities.addToClipboard(links.toString());
+                  }
+                  toast(SharedConfig.proxyList.size() + " ta proxy nusxalandi");
+              }
+
+              private void importProxies() {
+                  ClipboardManager clipboard = (ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
+                  ClipData clip = clipboard.getPrimaryClip();
+                  CharSequence text = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getText() : null;
+                  int added = 0;
+                  if (text != null) {
+                      SharedConfig.loadProxyList();
+                      for (String line : text.toString().split("\\s+")) {
+                          ProxySettings settings = ProxySettings.fromUri(Uri.parse(line));
+                          if (settings != null && settings.isValid()) {
+                              int before = SharedConfig.proxyList.size();
+                              SharedConfig.addProxy(new SharedConfig.ProxyInfo(settings));
+                              added += SharedConfig.proxyList.size() - before;
+                          }
+                      }
+                  }
+                  toast(added + " ta yangi proxy qo'shildi");
+              }
+
+              private void toast(String text) {
+                  Toast.makeText(ApplicationLoader.applicationContext, text, Toast.LENGTH_SHORT).show();
+              }
+
+              @Override
+              protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+                  return false;
+              }
+          }
+          ''''')
+
+          # Ovoz: ikkala yozgich ham shu nuqtadan o'tadi
+          edit("messenger/VoiceLiveTap.java",
+               "        final Sink s = sink;\n",
+               "        NeoVoice.process(buf, len, sampleRate);\n        final Sink s = sink;\n")
+
+          # Ghost mode: yozyapti
+          mc = "messenger/MessagesController.java"
+          edit(mc, "public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {\n",
+               "public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {\n        if (NeoConfig.hideTyping()) {\n            return false;\n        }\n")
+          # Ghost mode: onlayn
+          edit(mc, "req.offline = false;\n                        statusRequest",
+               "req.offline = NeoConfig.hideOnline();\n                        statusRequest")
+          # Ghost mode: o'qildi
+          edit(mc, "private void completeReadTask(ReadTask task) {\n",
+               "private void completeReadTask(ReadTask task) {\n        if (NeoConfig.hideRead()) {\n            return;\n        }\n")
+          # Ghost mode: ovozli xabar tinglandi belgisi (maxfiy chat va o'chib ketadigan media o'zgarmaydi)
+          edit(mc, """            markMessageAsRead(messageObject.getDialogId(), messageObject.messageOwner.random_id, Integer.MIN_VALUE);
+                  } else {
+          """, """            markMessageAsRead(messageObject.getDialogId(), messageObject.messageOwner.random_id, Integer.MIN_VALUE);
+                  } else if (!NeoConfig.hideRead()) {
+          """)
+
+          # Ghost mode: hikoyalar
+          sc = "ui/Stories/StoriesController.java"
+          edit(sc, "ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);\n            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);",
+               "if (!org.telegram.messenger.NeoConfig.hideStories()) {\n                ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);\n            }\n            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);")
+          edit(sc, "req.id.add(storyId);\n            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});",
+               "req.id.add(storyId);\n            if (!org.telegram.messenger.NeoConfig.hideStories()) {\n                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});\n            }")
+
+          # Dizayn: avatar shakli
+          dc = "ui/Cells/DialogCell.java"
+          edit(dc, "avatarImage.setRoundRadius(dp(26));", "avatarImage.setRoundRadius(org.telegram.messenger.NeoConfig.avatarRadius(dp(26)));", 2)
+          edit(dc, "avatarRadius = dp(28);", "avatarRadius = org.telegram.messenger.NeoConfig.avatarRadius(dp(28));")
+          ca = J / "ui/Components/ChatAvatarContainer.java"
+          s = ca.read_text(encoding="utf-8")
+          if "dp(21)" not in s:
+              raise SystemExit("ChatAvatarContainer: dp(21) topilmadi")
+          for old in ("setRoundRadius(dp(21))", ": dp(21))"):
+              s = s.replace(old, old.replace("dp(21)", "org.telegram.messenger.NeoConfig.avatarRadius(dp(21))"))
+          ca.write_text(s, encoding="utf-8")
+
+          # Sozlamalar menyusi
+          sa = "ui/SettingsActivity.java"
+          edit(sa, "        items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top,",
+               '        items.add(SettingCell.Factory.of(100, 0xFF7B2FF7, 0xFF18B7F2, R.drawable.settings_features, "Neogram sozlamalari", "Ghost mode, ovoz, dizayn"));\n        items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top,')
+          edit(sa, "            case 1:\n                presentSettingFragment(new UserInfoActivity());",
+               "            case 100:\n                presentSettingFragment(new NeogramSettingsActivity());\n                break;\n            case 1:\n                presentSettingFragment(new UserInfoActivity());")
+          # 1. Qo'ng'iroqdan oldin tasdiq
+          vh = "ui/Components/voip/VoIPHelper.java"
+          sig = "public static void startCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {\n"
+          edit(vh, sig, sig + """		if (org.telegram.messenger.NeoConfig.confirmCall() && activity != null) {
+          			new AlertDialog.Builder(activity)
+          					.setTitle("Neogram")
+          					.setMessage(videoCall ? "Video qo'ng'iroq qilinsinmi?" : "Qo'ng'iroq qilinsinmi?")
+          					.setPositiveButton("Ha", (dialog, which) -> neoStartCall(user, videoCall, canVideoCall, activity, userFull, accountInstance))
+          					.setNegativeButton("Yo'q", null)
+          					.show();
+          			return;
+          		}
+          		neoStartCall(user, videoCall, canVideoCall, activity, userFull, accountInstance);
+          	}
+
+          	private static void neoStartCall(TLRPC.User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLRPC.UserFull userFull, AccountInstance accountInstance) {
+          """)
+
+          # 2. Stiker va GIF yuborishdan oldin tasdiq
+          ev = "ui/Components/ChatActivityEnterView.java"
+          def confirm(indent, question, call):
+              lines = [
+                  "if (org.telegram.messenger.NeoConfig.confirmSticker() && !neoConfirmed && !(isInScheduleMode() && scheduleDate == 0)) {",
+                  "    new AlertDialog.Builder(parentActivity, resourcesProvider)",
+                  '            .setTitle("Neogram")',
+                  f'            .setMessage("{question}")',
+                  '            .setPositiveButton("Ha", (dialog, which) -> {',
+                  "                neoConfirmed = true;",
+                  f"                {call};",
+                  "                neoConfirmed = false;",
+                  "            })",
+                  '            .setNegativeButton("Yo\'q", null)',
+                  "            .show();",
+                  "    return;",
+                  "}",
+              ]
+              return "".join(indent + l + "\n" for l in lines)
+
+          sticker = "public void onStickerSelected(TLRPC.Document sticker, String query, Object parent, MessageObject.SendAnimationData sendAnimationData, boolean clearsInputField, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {\n"
+          edit(ev, "    @Override\n    " + sticker,
+               "    private boolean neoConfirmed;\n\n    @Override\n    " + sticker + confirm("        ", "Stiker yuborilsinmi?",
+               "onStickerSelected(sticker, query, parent, sendAnimationData, clearsInputField, notify, scheduleDate, scheduleRepeatPeriod)"))
+          gif = "public void onGifSelected(View view, Object gif, String query, Object parent, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MediaController.PhotoEntry entry, boolean invertMedia) {\n"
+          edit(ev, gif, gif + confirm("                ", "GIF yuborilsinmi?",
+               "onGifSelected(view, gif, query, parent, notify, scheduleDate, scheduleRepeatPeriod, entry, invertMedia)"))
+
+          # 3. Soniyali vaqt
+          edit("messenger/LocaleController.java", "public FastDateFormat getFormatterDay() {\n",
+               "public FastDateFormat getFormatterDay() {\n        if (NeoConfig.showSeconds()) {\n            return getFormatterDayWithSeconds();\n        }\n")
+
+          # 4. Hikoyalar qatorini yashirish
+          edit("ui/DialogsActivity.java", "        hasOnlySlefStories = onlySelfStories;\n",
+               "        if (org.telegram.messenger.NeoConfig.hideStoriesBar()) {\n            newVisibility = false;\n            onlySelfStories = false;\n        }\n        hasOnlySlefStories = onlySelfStories;\n")
+
+          # 5. Telefon raqamini yashirish
+          edit("ui/SettingsActivity.java", 'sb.append(PhoneFormat.getInstance().format("+" + user.phone));',
+               'sb.append(org.telegram.messenger.NeoConfig.hidePhone() ? "Raqam yashirilgan" : PhoneFormat.getInstance().format("+" + user.phone));')
+          # 10 tagacha akkaunt (Java va tarmoq kutubxonasi)
+          uc = "messenger/UserConfig.java"
+          edit(uc, "MAX_ACCOUNT_DEFAULT_COUNT = 3;", "MAX_ACCOUNT_DEFAULT_COUNT = 10;")
+          edit(uc, "MAX_ACCOUNT_COUNT = 4;", "MAX_ACCOUNT_COUNT = 10;")
+
+          def native(path, old, new):
+              p = pathlib.Path("TMessagesProj/jni/tgnet") / path
+              s = p.read_text(encoding="utf-8")
+              if s.count(old) != 1:
+                  raise SystemExit(f"{p}: topilmadi: {old}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+
+          native("Defines.h", "#define MAX_ACCOUNT_COUNT 5", "#define MAX_ACCOUNT_COUNT 10")
+          cases = "".join(f"        case {i}:\n            static ConnectionsManager instance{i}({i});\n            return instance{i};\n" for i in range(4, 9))
+          native("ConnectionsManager.cpp", """        case 4:
+                  default:
+                      static ConnectionsManager instance4(4);
+                      return instance4;
+          """, cases + """        case 9:
+                  default:
+                      static ConnectionsManager instance9(9);
+                      return instance9;
+          """)
+
+          # Yashirilgan akkauntlar almashtirish ro'yxatlarida ko'rinmaydi
+          for f in ("ui/SettingsActivity.java", "ui/MainTabsActivity.java", "ui/DialogsActivity.java"):
+              p = J / f
+              s = p.read_text(encoding="utf-8")
+              s, n = re.subn(r"(\n[ \t]*)accountNumbers\.add\(a\);",
+                             r"\1if (a == currentAccount || !org.telegram.messenger.NeoConfig.isHidden(a)) accountNumbers.add(a);", s)
+              if n != 1:
+                  raise SystemExit(f"{f}: accountNumbers: {n}")
+              p.write_text(s, encoding="utf-8")
+          print("Neogram funksiyalari qo'shildi")
+          PY
+
       - name: Build APK
         run: |
           chmod +x gradlew
