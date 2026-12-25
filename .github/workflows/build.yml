@@ -2,6 +2,11 @@ name: Neogram APK
 
 on:
   workflow_dispatch:
+    inputs:
+      features:
+        description: "Neogram funksiyalarini qo'shish"
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -11,11 +16,11 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -156,6 +161,7 @@ jobs:
           PY
 
       - name: Neogram features
+        if: ${{ inputs.features }}
         run: |
           python3 - <<'PY'
           import pathlib, re
@@ -447,7 +453,7 @@ jobs:
                   return false;
               }
           }
-          ''''')
+          ''')
 
           # Ovoz: ikkala yozgich ham shu nuqtadan o'tadi
           edit("messenger/VoiceLiveTap.java",
@@ -547,8 +553,27 @@ jobs:
                "public FastDateFormat getFormatterDay() {\n        if (NeoConfig.showSeconds()) {\n            return getFormatterDayWithSeconds();\n        }\n")
 
           # 4. Hikoyalar qatorini yashirish
-          edit("ui/DialogsActivity.java", "        hasOnlySlefStories = onlySelfStories;\n",
-               "        if (org.telegram.messenger.NeoConfig.hideStoriesBar()) {\n            newVisibility = false;\n            onlySelfStories = false;\n        }\n        hasOnlySlefStories = onlySelfStories;\n")
+          # newVisibility o'zgartirilmaydi: yangi final o'zgaruvchi ishlatiladi
+          dp = J / "ui/DialogsActivity.java"
+          src = dp.read_text(encoding="utf-8")
+          mark = "        hasOnlySlefStories = onlySelfStories;\n"
+          if src.count(mark) != 1:
+              raise SystemExit("DialogsActivity: hasOnlySlefStories topilmadi")
+          head, tail = src.split(mark)
+          depth, end = 0, len(tail)
+          for i, ch in enumerate(tail):
+              if ch == "{":
+                  depth += 1
+              elif ch == "}":
+                  depth -= 1
+                  if depth < 0:
+                      end = i
+                      break
+          body = re.sub(r"\bnewVisibility\b", "neoVisibility", tail[:end])
+          patch = ("        final boolean neoHide = org.telegram.messenger.NeoConfig.hideStoriesBar();\n"
+                   "        if (neoHide) {\n            onlySelfStories = false;\n        }\n"
+                   "        final boolean neoVisibility = !neoHide && newVisibility;\n")
+          dp.write_text(head + patch + mark + body + tail[end:], encoding="utf-8")
 
           # 5. Telefon raqamini yashirish
           edit("ui/SettingsActivity.java", 'sb.append(PhoneFormat.getInstance().format("+" + user.phone));',
@@ -590,11 +615,17 @@ jobs:
           PY
 
       - name: Build APK
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace
+          ./gradlew :TMessagesProj_App:assembleAfatDebug --stacktrace 2>&1 | tee build.log
 
-      - uses: actions/upload-artifact@v4
+      - name: Xatolar
+        if: failure()
+        run: |
+          grep -n -A8 -E "error:|What went wrong|^e: |FAILED" build.log | head -150 || echo "build.log yo'q yoki xato topilmadi"
+
+      - uses: actions/upload-artifact@v6
         with:
           name: Neogram-apk
           path: TMessagesProj_App/build/outputs/apk/afat/debug/*.apk
